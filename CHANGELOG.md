@@ -4,6 +4,23 @@ All notable changes to this plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-20
+
+### Fixed
+- **Room discovery in the configuration UI** ("Découvrir les pièces") always
+  answered "Aucune pièce trouvée": it expected `room` to be an array, while the
+  Healthbox 3 API returns an object keyed by room id. It now reads the rooms
+  exactly like the plugin does, so the ids offered in the boost-override table
+  are the ones the plugin matches `roomBoostOverrides` against.
+- The discovery result message (rooms found, or the error) is now actually
+  displayed: an inline `display: none` hid it in every case.
+- Boost overrides in the configuration UI: an override whose room is given by
+  name is shown on that room, and one whose room is not reported by the unit is
+  kept (marked "pièce introuvable") instead of being dropped on the next save.
+  Removing every override row and saving now really clears
+  `roomBoostOverrides` (Homebridge UI merges the saved object, so the key used
+  to be left untouched).
+
 ## [1.1.1] - 2026-12-20
 
 ### Fixed

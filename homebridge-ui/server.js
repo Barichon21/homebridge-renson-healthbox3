@@ -52,16 +52,6 @@ class HealthboxUiServer extends HomebridgePluginUiServer {
       throw new Error("La réponse de la Healthbox n'est pas du JSON valide.");
     }
 
-    // Accept both { room: [...] } and { home: { room: [...] } } layouts
-    const roomList =
-      (Array.isArray(data.room) && data.room) ||
-      (data.home && Array.isArray(data.home.room) && data.home.room) ||
-      [];
-
-    if (!roomList.length) {
-      throw new Error("Aucune pièce trouvée dans la réponse de la Healthbox.");
-    }
-
     // Strip emoji from names (same logic as the main plugin)
     const sanitize = (str) =>
       String(str || "")
@@ -70,11 +60,23 @@ class HealthboxUiServer extends HomebridgePluginUiServer {
         .replace(/\s{2,}/g, " ")
         .trim();
 
-    const rooms = roomList.map((r) => ({
-      id: String(r.id),
-      name: sanitize(r.name) || `Room ${r.id}`,
-      type: r.parameter?.find?.((p) => p.type === "room type")?.data?.value || r.type || "",
+    // The Healthbox returns `room` as an object keyed by room id:
+    //   { "room": { "1": { "name": "Salon", "type": "...", ... }, "2": { ... } } }
+    // Read it exactly like the plugin does (index.js: Object.entries(baseData.room)),
+    // so the ids offered here are the ones the plugin matches roomBoostOverrides
+    // against and uses for /v2/api/boost/{id}.
+    const roomMap =
+      data && typeof data.room === "object" && data.room !== null ? data.room : {};
+
+    const rooms = Object.entries(roomMap).map(([id, r]) => ({
+      id,
+      name: sanitize(r && r.name) || `Room ${id}`,
+      type: r && typeof r.type === "string" ? r.type.trim() : "",
     }));
+
+    if (!rooms.length) {
+      throw new Error("Aucune pièce trouvée dans la réponse de la Healthbox.");
+    }
 
     return { rooms };
   }
