@@ -265,13 +265,29 @@ function buildRoomCell(selectedId) {
     const blank = document.createElement("option");
     blank.value = ""; blank.textContent = "— choisir —";
     sel.appendChild(blank);
+    // The plugin applies an override to the room whose id OR name (case-insensitive)
+    // matches, so select the discovered room either way.
+    const wanted = str(selectedId);
+    const match = wanted && (
+      discoveredRooms.find(r => r.id === wanted) ||
+      discoveredRooms.find(r => r.name.toLowerCase() === wanted.toLowerCase())
+    );
     discoveredRooms.forEach(r => {
       const opt = document.createElement("option");
       opt.value = r.id;
       opt.textContent = `${r.id} – ${r.name}${r.type ? " (" + r.type + ")" : ""}`;
-      if (r.id === selectedId) opt.selected = true;
+      if (match && r.id === match.id) opt.selected = true;
       sel.appendChild(opt);
     });
+    // Room not (or no longer) reported by the unit: keep the configured value
+    // instead of silently dropping the override on the next save.
+    if (wanted && !match) {
+      const opt = document.createElement("option");
+      opt.value = wanted;
+      opt.textContent = `${wanted} – pièce introuvable`;
+      opt.selected = true;
+      sel.appendChild(opt);
+    }
     sel.dataset.roomField = "1";
     return sel;
   } else {
@@ -362,8 +378,10 @@ function readOverrides() {
 /* ------------------------------------------------------------------ */
 async function discoverRooms({ silent = false } = {}) {
   if (!silent) {
+    // Hidden by the base #discoverStatus rule until .ok/.err is set. (An inline
+    // display:none here used to override those classes, so the result of a
+    // discovery was never shown.)
     elStatus.className = "";
-    elStatus.style.display = "none";
     elStatus.textContent = "";
     btnDiscover.disabled = true;
     btnDiscover.textContent = "Recherche en cours…";
@@ -474,8 +492,9 @@ function buildConfig() {
     if (dur) cfg.boostDuration = dur;
   }
 
-  const overrides = readOverrides();
-  if (overrides.length) cfg.roomBoostOverrides = overrides;
+  // Always sent, even empty: Homebridge UI merges this object into the saved
+  // config, so omitting the key would keep overrides the user just removed.
+  cfg.roomBoostOverrides = readOverrides();
 
   return cfg;
 }
