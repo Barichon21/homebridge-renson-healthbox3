@@ -1,7 +1,7 @@
 {
   "name": "homebridge-renson-healthbox3",
   "displayName": "Renson Healthbox 3",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Homebridge plugin for the Renson Healthbox 3 ventilation unit. Exposes room sensors, ventilation rates, fan metrics, boost and profile control.",
   "main": "index.js",
   "files": [
@@ -23,7 +23,7 @@
     "air-quality"
   ],
   "engines": {
-    "node": "^20 || ^22 || ^24",
+    "node": "^20 || ^22 || ^24 || ^26",
     "homebridge": "^1.8.0 || ^2.0.0"
   },
   "dependencies": {

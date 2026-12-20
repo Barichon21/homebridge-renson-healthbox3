@@ -4,6 +4,22 @@ All notable changes to this plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-20
+
+### Fixed
+- **Node.js 26 support declared** (`engines.node: ^20 || ^22 || ^24 || ^26`).
+  Homebridge running on Node 26 no longer logs *"The plugin
+  "homebridge-renson-healthbox3" requires a Node.js version of ^20 || ^22 || ^24
+  which does not satisfy the current Node.js version"*, and `npm install` no
+  longer reports `EBADENGINE` (or fails outright with `engine-strict=true`).
+
+### Notes
+- No code change. The plugin is plain JavaScript and its dependencies (`mqtt`,
+  `@homebridge/plugin-ui-utils`) ship no native add-ons. Verified on Node.js
+  26.15.1 with Homebridge 2.5.1 against a simulated Healthbox: accessory
+  creation, HomeKit boost control, MQTT publishing, clean shutdown and the
+  custom configuration UI server all work as expected.
+
 ## [1.1.0] - 2026-06-09
 
 ### Changed
