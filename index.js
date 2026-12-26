@@ -22,6 +22,9 @@ const STATIC_REFRESH_MS = 30 * 60 * 1000; // firmware + wifi: ~never change
 const ERROR_POLL_MS = 5 * 60 * 1000;      // device error list: rare
 const BOOST_SWEEP_MS = 60 * 1000;         // sweep all rooms to catch app/manual boosts
 
+// Longest Name value HAP accepts; HAP-NodeJS cuts anything longer.
+const HAP_NAME_MAX_LENGTH = 64;
+
 // Profile speed positions used by the profile fan accessory.
 // eco=33%, health=67%, intense=100% — spans the slider into 3 equal thirds.
 const PROFILE_SPEEDS = { eco: 33, health: 67, intense: 100 };
@@ -1975,8 +1978,7 @@ class HealthboxPlatform {
 
     if (this.accessories.has(uuid)) {
       const accessory = this.accessories.get(uuid);
-      if (accessory.displayName !== name) {
-        accessory.updateDisplayName(name);
+      if (this.renameAccessory(accessory, name)) {
         this.api.updatePlatformAccessories([accessory]);
       }
       accessory.context = {
@@ -1992,6 +1994,56 @@ class HealthboxPlatform {
     };
     this.accessories.set(uuid, accessory);
     return accessory;
+  }
+
+  // HomeKit reads the Name characteristics, while updateDisplayName() only changes
+  // the name Homebridge itself uses. Update both, otherwise a room renamed in the
+  // Renson app keeps its old name in HomeKit. Returns true if anything changed.
+  renameAccessory(accessory, name) {
+    let changed = false;
+    if (accessory.displayName !== name) {
+      if (typeof accessory.updateDisplayName === "function") {
+        accessory.updateDisplayName(name);
+      } else {
+        // Homebridge 1.8 has no updateDisplayName(): set the two fields it would.
+        accessory.displayName = name;
+        accessory._associatedHAPAccessory.displayName = name;
+      }
+      changed = true;
+    }
+
+    for (const service of accessory.services) {
+      const serviceName = (
+        this.isMetricsService(service) ? `${name} Metrics` : name
+      ).slice(0, HAP_NAME_MAX_LENGTH);
+      const nameCharacteristic = service.getCharacteristic(
+        this.hap.Characteristic.Name
+      );
+      if (nameCharacteristic.value === serviceName) {
+        continue;
+      }
+
+      nameCharacteristic.updateValue(serviceName);
+      if (service.displayName) {
+        service.displayName = serviceName;
+      }
+      changed = true;
+    }
+
+    return changed;
+  }
+
+  isMetricsService(service) {
+    const {
+      HealthboxAirMetricsService,
+      HealthboxVentMetricsService,
+      HealthboxFanMetricsService,
+    } = this.customTypes;
+    return [
+      HealthboxAirMetricsService,
+      HealthboxVentMetricsService,
+      HealthboxFanMetricsService,
+    ].some((type) => type.UUID === service.UUID);
   }
 
   applyAccessoryInformation(accessory, info) {

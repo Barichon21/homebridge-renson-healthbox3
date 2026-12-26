@@ -79,7 +79,7 @@ The Renson Healthbox 3 exposes additional sensor data (fan power, pressure, RPM,
 | `{Room} Humidity` | HumiditySensor | Room has humidity sensor |
 | `{Room} CO2` | CarbonDioxideSensor | Room has CO₂ sensor |
 | `{Room} Air Quality` | AirQualitySensor | Room has AQI or VOC sensor |
-| `{Room} Ventilation` | Fanv2 | Room has air valve |
+| `{Room} Ventilation` | Fanv2, read-only: the fan speed is the room's current flow in % of its nominal flow | Room has air valve |
 | `{Room} Boost` | OccupancySensor or Switch | Always (switch if `enableBoostControl`) |
 | `{Room} Profile` | Fanv2 | Only if `enableProfileControl` |
 
@@ -102,6 +102,7 @@ The global fan accessory exposes:
 
 - Accessories are created/removed dynamically — no static room list needed.
 - Room names, profile, firmware version and serial number are pulled live from the API.
+- After renaming a room in the Renson app, rename its existing tiles in the Home app too: Apple keeps the name each accessory had when it was added.
 - Emoji in room names (as returned by some Healthbox firmware versions) are automatically stripped to comply with HomeKit Name characteristic rules.
 
 ## License
