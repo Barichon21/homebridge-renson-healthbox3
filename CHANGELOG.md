@@ -4,6 +4,29 @@ All notable changes to this plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3] - 2026-12-26
+
+### Fixed
+- **Room ventilation fans** are now declared to HomeKit exactly like the profile
+  fans, so that the Home app can show the same fan tile for both. Their speed
+  (the room's current flow in % of its nominal flow) was read-only, while HomeKit
+  defines a fan's speed as writable. The tile is still display only: a speed set
+  from HomeKit is never sent to the unit, and the real flow is shown again about
+  a second later. Existing accessories keep their room and automations, and the
+  m³/h values shown in Eve do not change.
+- **Room names sent to HomeKit** now follow the Renson app. When a room was
+  renamed there, only the name used inside Homebridge changed: HomeKit kept
+  receiving the old one for every accessory of that room, so two rooms that once
+  shared a name could not be told apart (two `SDB Ventilation` fans, for
+  example). Names left over from earlier versions are corrected at the first
+  refresh.
+- Renaming a room no longer makes every refresh fail on Homebridge 1.8, which
+  has no `updateDisplayName()`.
+
+### Notes
+- The Home app keeps the name it stored when an accessory was added. Rename the
+  existing tiles there once; their room and automations are not affected.
+
 ## [1.1.2] - 2026-12-20
 
 ### Fixed
