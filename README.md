@@ -79,7 +79,7 @@ The Renson Healthbox 3 exposes additional sensor data (fan power, pressure, RPM,
 | `{Room} Humidity` | HumiditySensor | Room has humidity sensor |
 | `{Room} CO2` | CarbonDioxideSensor | Room has CO₂ sensor |
 | `{Room} Air Quality` | AirQualitySensor | Room has AQI or VOC sensor |
-| `{Room} Ventilation` | Fanv2, read-only: the fan speed is the room's current flow in % of its nominal flow | Room has air valve |
+| `{Room} Ventilation` | Fanv2, display only: the fan speed is the room's current flow in % of its nominal flow, and a speed set from HomeKit is ignored | Room has air valve |
 | `{Room} Boost` | OccupancySensor or Switch | Always (switch if `enableBoostControl`) |
 | `{Room} Profile` | Fanv2 | Only if `enableProfileControl` |
 

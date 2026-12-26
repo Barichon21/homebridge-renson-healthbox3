@@ -25,6 +25,9 @@ const BOOST_SWEEP_MS = 60 * 1000;         // sweep all rooms to catch app/manual
 // Longest Name value HAP accepts; HAP-NodeJS cuts anything longer.
 const HAP_NAME_MAX_LENGTH = 64;
 
+// How long after the last HomeKit write a room fan goes back to the real flow.
+const ROOM_FAN_RESTORE_MS = 1000;
+
 // Profile speed positions used by the profile fan accessory.
 // eco=33%, health=67%, intense=100% — spans the slider into 3 equal thirds.
 const PROFILE_SPEEDS = { eco: 33, health: 67, intense: 100 };
@@ -45,6 +48,7 @@ class HealthboxPlatform {
     this.accessories = new Map();
     this.boostHandlersAttached = new Set();
     this.profileHandlersAttached = new Set();
+    this.roomFanSpeeds = new WeakMap(); // room fan service → flow it must show (%)
     this.accessoriesToForceUpdate = [];
     this.refreshing = false;
     this.pollTimer = null;
@@ -160,6 +164,14 @@ class HealthboxPlatform {
       if (sanitizedServiceName !== rawServiceName) {
         nameChar.updateValue(sanitizedServiceName);
         needsCacheFlush = true;
+      }
+    }
+    // Done here, before the bridge is published: HomeKit only re-reads permissions
+    // when they differ from the previous start.
+    if (accessory.context.kind === "ventilation") {
+      const fan = accessory.getService(this.hap.Service.Fanv2);
+      if (fan) {
+        this.setupRoomFan(fan);
       }
     }
     if (needsCacheFlush) {
@@ -1773,7 +1785,8 @@ class HealthboxPlatform {
       Math.max(0, Math.round(Number(ventilationMetrics.ventilationRate) * 100))
     );
 
-    this.attachReadOnlyFanHandlers(accessory, service);
+    this.attachRoomFanHandlers(service);
+    this.roomFanSpeeds.set(service, rotationSpeed);
 
     service.updateCharacteristic(
       this.hap.Characteristic.Active,
@@ -1791,7 +1804,6 @@ class HealthboxPlatform {
       this.hap.Characteristic.RotationSpeed,
       rotationSpeed
     );
-    service.updateCharacteristic(this.hap.Characteristic.StatusActive, true);
 
     // Ventilation metrics: flow rates only — no fan electrical characteristics.
     // Fan electrical data (power, pressure, RPM, voltage) belongs exclusively
@@ -2081,6 +2093,47 @@ class HealthboxPlatform {
         roomMeta.roomId
       }-${this.slugify(accessory.context.kind || "room")}`,
       firmwareRevision: "dynamic",
+    });
+  }
+
+  // Room fans use the same fan service as the profile fans, so that the Home app
+  // shows the same tile for both. HomeKit defines a fan's RotationSpeed as writable
+  // and the Home app offers no speed control for a read-only one.
+  setupRoomFan(service) {
+    const { Active, RotationSpeed, StatusActive } = this.hap.Characteristic;
+    const { NOTIFY, PAIRED_READ, PAIRED_WRITE } = this.hap.Perms;
+
+    service.getCharacteristic(Active).setProps({
+      perms: [NOTIFY, PAIRED_READ],
+    });
+    service.getCharacteristic(RotationSpeed).setProps({
+      perms: [NOTIFY, PAIRED_READ, PAIRED_WRITE],
+    });
+    // Not part of a HomeKit fan; room fans had it up to v1.1.2.
+    if (service.testCharacteristic(StatusActive)) {
+      service.removeCharacteristic(service.getCharacteristic(StatusActive));
+    }
+  }
+
+  // A room fan displays the room's flow and never drives the unit: a speed set from
+  // HomeKit is dropped, and the real one is shown again once the slider is released.
+  attachRoomFanHandlers(service) {
+    if (this.roomFanSpeeds.has(service)) {
+      return;
+    }
+
+    this.setupRoomFan(service);
+
+    const { RotationSpeed } = this.hap.Characteristic;
+    let restoreTimer = null;
+    service.getCharacteristic(RotationSpeed).onSet(() => {
+      clearTimeout(restoreTimer);
+      restoreTimer = setTimeout(() => {
+        service.updateCharacteristic(
+          RotationSpeed,
+          this.roomFanSpeeds.get(service)
+        );
+      }, ROOM_FAN_RESTORE_MS);
     });
   }
 
