@@ -80,6 +80,7 @@ class HealthboxPlatform {
     this.boostLevel = normalized.boostLevel;
     this.boostDuration = normalized.boostDuration;
     this.roomBoostOverrides = normalized.roomBoostOverrides;
+    this.roomMaxFlowRates = normalized.roomMaxFlowRates;
     this.disableLogging = normalized.disableLogging;
     this.mqttEnabled = normalized.mqttEnabled;
     this.mqttBroker = normalized.mqttBroker;
@@ -196,6 +197,7 @@ class HealthboxPlatform {
         boostLevel: DEFAULT_BOOST_LEVEL,
         boostDuration: DEFAULT_BOOST_DURATION,
         roomBoostOverrides: this.parseRoomBoostOverrides(config.roomBoostOverrides),
+        roomMaxFlowRates: this.parseRoomMaxFlowRates(config.roomMaxFlowRates),
         disableLogging: Boolean(config.disableLogging),
         ...this.normalizeMqttConfig(config),
       };
@@ -225,6 +227,7 @@ class HealthboxPlatform {
         boostLevel: DEFAULT_BOOST_LEVEL,
         boostDuration: DEFAULT_BOOST_DURATION,
         roomBoostOverrides: this.parseRoomBoostOverrides(config.roomBoostOverrides),
+        roomMaxFlowRates: this.parseRoomMaxFlowRates(config.roomMaxFlowRates),
         disableLogging: Boolean(config.disableLogging),
         ...this.normalizeMqttConfig(config),
       };
@@ -262,6 +265,7 @@ class HealthboxPlatform {
         DEFAULT_BOOST_DURATION
       ),
       roomBoostOverrides: this.parseRoomBoostOverrides(config.roomBoostOverrides),
+      roomMaxFlowRates: this.parseRoomMaxFlowRates(config.roomMaxFlowRates),
       disableLogging: Boolean(config.disableLogging),
       ...this.normalizeMqttConfig(config),
     };
@@ -328,27 +332,49 @@ class HealthboxPlatform {
     return overrides;
   }
 
-  getRoomBoostConfig(roomId, roomName) {
+  parseRoomMaxFlowRates(rawList) {
+    if (!Array.isArray(rawList)) {
+      return [];
+    }
+
+    const maxFlowRates = [];
+    for (const entry of rawList) {
+      const room = this.truthyString(entry && entry.room);
+      const maxFlowRate = this.numberOrNull(entry && entry.maxFlowRate);
+      if (room && maxFlowRate > 0) {
+        maxFlowRates.push({
+          match: room,
+          matchLower: room.toLowerCase(),
+          maxFlowRate,
+        });
+      }
+    }
+
+    return maxFlowRates;
+  }
+
+  // Per-room settings name a room by its id or by its name (case-insensitive).
+  findRoomSetting(settings, roomId, roomName) {
     const idStr = roomId !== undefined && roomId !== null ? String(roomId) : "";
     const nameLower =
       typeof roomName === "string" ? roomName.toLowerCase() : "";
 
-    let level = this.boostLevel;
-    let duration = this.boostDuration;
+    return settings.find(
+      (setting) => setting.match === idStr || setting.matchLower === nameLower
+    );
+  }
 
-    for (const override of this.roomBoostOverrides || []) {
-      if (override.match === idStr || override.matchLower === nameLower) {
-        if (override.level !== null) {
-          level = override.level;
-        }
-        if (override.duration !== null) {
-          duration = override.duration;
-        }
-        break;
-      }
-    }
+  getRoomBoostConfig(roomId, roomName) {
+    const override = this.findRoomSetting(
+      this.roomBoostOverrides,
+      roomId,
+      roomName
+    );
 
-    return { level, duration };
+    return {
+      level: override?.level ?? this.boostLevel,
+      duration: override?.duration ?? this.boostDuration,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -1780,9 +1806,18 @@ class HealthboxPlatform {
       accessory.getService(this.hap.Service.Fanv2) ||
       accessory.addService(this.hap.Service.Fanv2, name);
 
+    // 100 % = the room's configured maximum flow, or its nominal flow by default.
+    const setting = this.findRoomSetting(
+      this.roomMaxFlowRates,
+      roomMeta.roomId,
+      roomMeta.roomName
+    );
+    const fanRate = setting
+      ? ventilationMetrics.flowRate / setting.maxFlowRate
+      : ventilationMetrics.ventilationRate;
     const rotationSpeed = Math.min(
       100,
-      Math.max(0, Math.round(Number(ventilationMetrics.ventilationRate) * 100))
+      Math.max(0, Math.round(Number(fanRate) * 100))
     );
 
     this.attachRoomFanHandlers(service);

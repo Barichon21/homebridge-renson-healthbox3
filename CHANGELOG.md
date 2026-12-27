@@ -4,7 +4,13 @@ All notable changes to this plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.3] - 2026-12-26
+## [1.2.0] - 2026-12-27
+
+### Added
+- **`roomMaxFlowRates`**: the flow (m³/h) shown as 100 % on a room's ventilation
+  fan, per room, in the settings page or in `config.json`. A vent can go above its
+  nominal flow, and its fan used to stay at 100 % from there. Rooms without a value
+  still use their nominal flow. The Eve and MQTT values do not change.
 
 ### Fixed
 - **Room ventilation fans** are now declared to HomeKit exactly like the profile

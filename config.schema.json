@@ -102,6 +102,29 @@
           "required": ["room"]
         }
       },
+      "roomMaxFlowRates": {
+        "title": "Per-Room Maximum Flow",
+        "type": "array",
+        "description": "Flow shown as 100 % on a room's ventilation fan. Rooms not listed here use their nominal flow.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "room": {
+              "title": "Room",
+              "type": "string",
+              "placeholder": "1",
+              "description": "Room ID from /v2/api/data/current, or the room's name."
+            },
+            "maxFlowRate": {
+              "title": "Maximum Flow (m³/h)",
+              "type": "number",
+              "minimum": 1,
+              "description": "For example the highest flow you have seen for this room."
+            }
+          },
+          "required": ["room", "maxFlowRate"]
+        }
+      },
       "enableProfileControl": {
         "title": "Enable Profile Control",
         "type": "boolean",

@@ -45,21 +45,21 @@
     #discoverStatus.ok  { background: #d4edda; color: #155724; display: block; }
     #discoverStatus.err { background: #f8d7da; color: #721c24; display: block; }
 
-    /* ── Override table ───────────────────────────────────────── */
-    #overrideTable { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-    #overrideTable th { text-align: left; font-size: 12px; font-weight: 600;
-                        text-transform: uppercase; letter-spacing: .03em;
-                        color: var(--secondary-color, #888);
-                        padding: 4px 8px 6px; border-bottom: 1px solid var(--border-color, #ddd); }
-    #overrideTable td { padding: 4px 8px; vertical-align: top; }
-    #overrideTable td input, #overrideTable td select {
+    /* ── Per-room tables ──────────────────────────────────────── */
+    .room-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    .room-table th { text-align: left; font-size: 12px; font-weight: 600;
+                     text-transform: uppercase; letter-spacing: .03em;
+                     color: var(--secondary-color, #888);
+                     padding: 4px 8px 6px; border-bottom: 1px solid var(--border-color, #ddd); }
+    .room-table td { padding: 4px 8px; vertical-align: top; }
+    .room-table td input, .room-table td select {
       padding: 5px 8px; font-size: 13px;
     }
 
     .btn-icon { background: none; border: none; cursor: pointer; padding: 4px;
                 color: var(--danger-color, #dc3545); font-size: 16px; line-height: 1; }
 
-    #btnAddOverride {
+    .btn-add {
       font-size: 13px; padding: 5px 12px; border-radius: 5px;
       border: 1px solid var(--border-color, #ccc);
       background: transparent; color: var(--text-color, #333); cursor: pointer;
@@ -178,9 +178,9 @@
 
 <!-- ═══════════════════════════ OVERRIDES ════════════════════════════ -->
 <div id="overrideSection" style="display:none;">
-  <h5>Réglages par pièce <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optionnels)</span></h5>
+  <h5>Boost par pièce <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optionnel)</span></h5>
 
-  <table id="overrideTable">
+  <table class="room-table">
     <thead>
       <tr>
         <th>Pièce</th>
@@ -191,7 +191,25 @@
     </thead>
     <tbody id="overrideTbody"></tbody>
   </table>
-  <button id="btnAddOverride" type="button">+ Ajouter</button>
+  <button id="btnAddOverride" class="btn-add" type="button">+ Ajouter</button>
+</div>
+
+<!-- ═══════════════════════════ DÉBIT MAXIMUM ════════════════════════ -->
+<h5>Débit maximum par pièce <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optionnel)</span></h5>
+
+<div class="form-group">
+  <table class="room-table">
+    <thead>
+      <tr>
+        <th>Pièce</th>
+        <th>Débit max (m³/h)</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="maxFlowTbody"></tbody>
+  </table>
+  <button id="btnAddMaxFlow" class="btn-add" type="button">+ Ajouter</button>
+  <small>Débit affiché à 100 % sur le ventilateur de la pièce. Sans valeur, 100 % correspond au débit nominal.</small>
 </div>
 
 <div class="form-group">
@@ -237,9 +255,11 @@ const elMqttUser         = $("mqttUsername");
 const elMqttPass         = $("mqttPassword");
 const elOverrideSection  = $("overrideSection");
 const elTbody            = $("overrideTbody");
+const elMaxFlowTbody     = $("maxFlowTbody");
 const elStatus           = $("discoverStatus");
 const btnDiscover        = $("btnDiscover");
 const btnAddOverride     = $("btnAddOverride");
+const btnAddMaxFlow      = $("btnAddMaxFlow");
 const btnSave            = $("btnSave");
 
 /* ------------------------------------------------------------------ */
@@ -299,7 +319,8 @@ function buildRoomCell(selectedId) {
   }
 }
 
-function addOverrideRow(room, boostLevel, boostDuration) {
+/* One row of a per-room table: room selector, number inputs, remove button */
+function addRoomRow(tbody, room, fields) {
   const tr = document.createElement("tr");
 
   // Room cell
@@ -307,25 +328,17 @@ function addOverrideRow(room, boostLevel, boostDuration) {
   tdRoom.appendChild(buildRoomCell(room));
   tr.appendChild(tdRoom);
 
-  // boostLevel cell
-  const tdLevel = document.createElement("td");
-  const inpLevel = document.createElement("input");
-  inpLevel.type = "number"; inpLevel.min = 10; inpLevel.max = 200;
-  inpLevel.placeholder = "Global";
-  inpLevel.dataset.boostLevel = "1";
-  if (boostLevel != null) inpLevel.value = boostLevel;
-  tdLevel.appendChild(inpLevel);
-  tr.appendChild(tdLevel);
-
-  // boostDuration cell
-  const tdDur = document.createElement("td");
-  const inpDur = document.createElement("input");
-  inpDur.type = "number"; inpDur.min = 300; inpDur.max = 86400;
-  inpDur.placeholder = "Global";
-  inpDur.dataset.boostDuration = "1";
-  if (boostDuration != null) inpDur.value = boostDuration;
-  tdDur.appendChild(inpDur);
-  tr.appendChild(tdDur);
+  // One number cell per field
+  fields.forEach(({ key, value, ...attributes }) => {
+    const td = document.createElement("td");
+    const inp = document.createElement("input");
+    inp.type = "number";
+    Object.assign(inp, attributes);
+    inp.dataset[key] = "1";
+    if (value != null) inp.value = value;
+    td.appendChild(inp);
+    tr.appendChild(td);
+  });
 
   // Remove button
   const tdDel = document.createElement("td");
@@ -336,17 +349,26 @@ function addOverrideRow(room, boostLevel, boostDuration) {
   tdDel.appendChild(btnDel);
   tr.appendChild(tdDel);
 
-  elTbody.appendChild(tr);
+  tbody.appendChild(tr);
+}
+
+function addOverrideRow(room, boostLevel, boostDuration) {
+  addRoomRow(elTbody, room, [
+    { key: "boostLevel", value: boostLevel, min: 10, max: 200, placeholder: "Global" },
+    { key: "boostDuration", value: boostDuration, min: 300, max: 86400, placeholder: "Global" },
+  ]);
+}
+
+function addMaxFlowRow(room, maxFlowRate) {
+  addRoomRow(elMaxFlowTbody, room, [
+    { key: "maxFlowRate", value: maxFlowRate, min: 1, step: "any", placeholder: "Nominal" },
+  ]);
 }
 
 /* Replace all room selectors after discovery */
 function refreshRoomCells() {
-  elTbody.querySelectorAll("tr").forEach(tr => {
-    const existing = tr.querySelector("[data-room-field]");
-    if (!existing) return;
-    const currentVal = existing.value;
-    const newCell = buildRoomCell(currentVal);
-    existing.replaceWith(newCell);
+  document.querySelectorAll("[data-room-field]").forEach(existing => {
+    existing.replaceWith(buildRoomCell(existing.value));
   });
 }
 
@@ -371,6 +393,16 @@ function readOverrides() {
     rows.push(entry);
   });
   return rows;
+}
+
+/* Rows without a room or without a positive flow are skipped */
+function readMaxFlowRates() {
+  return [...elMaxFlowTbody.querySelectorAll("tr")]
+    .map(tr => ({
+      room: str(tr.querySelector("[data-room-field]").value),
+      maxFlowRate: parseFloat(tr.querySelector("[data-max-flow-rate]").value),
+    }))
+    .filter(row => row.room && row.maxFlowRate > 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -451,6 +483,9 @@ async function loadConfig() {
   (cfg.roomBoostOverrides || []).forEach(o =>
     addOverrideRow(o.room, o.boostLevel, o.boostDuration)
   );
+
+  elMaxFlowTbody.innerHTML = "";
+  (cfg.roomMaxFlowRates || []).forEach(m => addMaxFlowRow(m.room, m.maxFlowRate));
 }
 
 /* ------------------------------------------------------------------ */
@@ -493,8 +528,9 @@ function buildConfig() {
   }
 
   // Always sent, even empty: Homebridge UI merges this object into the saved
-  // config, so omitting the key would keep overrides the user just removed.
+  // config, so omitting a key would keep the rows the user just removed.
   cfg.roomBoostOverrides = readOverrides();
+  cfg.roomMaxFlowRates   = readMaxFlowRates();
 
   return cfg;
 }
@@ -505,14 +541,16 @@ function buildConfig() {
 btnDiscover.addEventListener("click", () => discoverRooms());
 
 /* ------------------------------------------------------------------ */
-/* Add override row                                                      */
+/* Add a row to a per-room table                                         */
 /* ------------------------------------------------------------------ */
-btnAddOverride.addEventListener("click", async () => {
+async function addEmptyRow(addRow) {
   if (!discoveredRooms.length && str(elHost.value)) {
     await discoverRooms();  // non-silent: montre le feedback si la VMC n'a pas encore été interrogée
   }
-  addOverrideRow();
-});
+  addRow();
+}
+btnAddOverride.addEventListener("click", () => addEmptyRow(addOverrideRow));
+btnAddMaxFlow.addEventListener("click", () => addEmptyRow(addMaxFlowRow));
 
 /* ------------------------------------------------------------------ */
 /* Save                                                                 */
