@@ -22,7 +22,7 @@ class HealthboxUiServer extends HomebridgePluginUiServer {
     }
 
     if (!baseUrl) {
-      throw new Error("Aucune adresse Healthbox fournie (host ou healthBoxUri requis).");
+      throw new Error("no Healthbox address");
     }
 
     const url = `${baseUrl}/v2/api/data/current`;
@@ -36,20 +36,20 @@ class HealthboxUiServer extends HomebridgePluginUiServer {
       clearTimeout(timer);
     } catch (err) {
       if (err.name === "AbortError") {
-        throw new Error(`Timeout : impossible de joindre ${baseUrl} en 8 secondes.`);
+        throw new Error(`no answer from ${baseUrl} within 8 seconds`);
       }
-      throw new Error(`Erreur réseau : ${err.message}`);
+      throw new Error(`${baseUrl}: ${(err.cause && err.cause.code) || err.message}`);
     }
 
     if (!response.ok) {
-      throw new Error(`L'API Healthbox a répondu ${response.status} ${response.statusText}`);
+      throw new Error(`${baseUrl} answered ${response.status} ${response.statusText}`);
     }
 
     let data;
     try {
       data = await response.json();
     } catch {
-      throw new Error("La réponse de la Healthbox n'est pas du JSON valide.");
+      throw new Error(`the answer of ${baseUrl} is not valid JSON`);
     }
 
     // Strip emoji from names (same logic as the main plugin)
@@ -75,7 +75,7 @@ class HealthboxUiServer extends HomebridgePluginUiServer {
     }));
 
     if (!rooms.length) {
-      throw new Error("Aucune pièce trouvée dans la réponse de la Healthbox.");
+      throw new Error(`no room in the answer of ${baseUrl}`);
     }
 
     return { rooms };

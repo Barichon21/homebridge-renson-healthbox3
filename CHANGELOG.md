@@ -4,9 +4,13 @@ All notable changes to this plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.0] - 2026-12-27
+## [1.2.1] - 2026-12-30
 
 ### Added
+- **Rooms are chosen by name in the settings page**: the per-room settings (boost
+  overrides, maximum flow) offer a menu of the rooms read from the unit, instead of
+  asking for a room ID. Saved settings do not change. When the unit cannot be
+  reached, the page says why and shows the IDs as before.
 - **`roomMaxFlowRates`**: the flow (m³/h) shown as 100 % on a room's ventilation
   fan, per room, in the settings page or in `config.json`. A vent can go above its
   nominal flow, and its fan used to stay at 100 % from there. Rooms without a value
@@ -28,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refresh.
 - Renaming a room no longer makes every refresh fail on Homebridge 1.8, which
   has no `updateDisplayName()`.
+- The plugin's own settings page, with its room list, was never shown: `customUi`
+  was set in `package.json`, while Homebridge UI reads it in `config.schema.json`.
+  That page is gone; the standard form is used, with the room menus added to it.
 
 ### Notes
 - The Home app keeps the name it stored when an accessory was added. Rename the

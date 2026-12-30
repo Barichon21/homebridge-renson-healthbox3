@@ -69,7 +69,7 @@ The Renson Healthbox 3 exposes additional sensor data (fan power, pressure, RPM,
 ]
 ```
 
-`room` is the numeric room ID returned by `/v2/api/data/current` (visible in Homebridge logs at startup).
+`room` is the room's name in the Renson app, or its ID. In the settings page, choose it from the list of rooms read from the unit.
 
 ### Per-room maximum flow
 
@@ -82,7 +82,7 @@ By default, 100 % on a room's ventilation fan is the room's nominal flow. A vent
 ]
 ```
 
-`room` is the room ID or its name. Only the fan speed uses this value: *Ventilation Rate (%)*, in Eve and over MQTT, is always relative to the nominal flow.
+`room` works like in the boost overrides. Only the fan speed uses this value: *Ventilation Rate (%)*, in Eve and over MQTT, is always relative to the nominal flow.
 
 ## Exposed accessories
 
