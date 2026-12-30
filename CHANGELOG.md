@@ -4,6 +4,21 @@ All notable changes to this plugin are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-30
+
+### Fixed
+- **A missing measurement no longer removes an accessory.** When the unit left one
+  out, or did not answer one request (central fan, Wi-Fi status), the accessory was
+  removed from HomeKit and created again at the next poll, so it could lose its room
+  and automations. An incomplete answer right after a restart could do this to nearly
+  all of them. An accessory now keeps its last value, and is removed only when its
+  feature is turned off in the settings, or when 60 answers in a row lack its room.
+- **A failed command is no longer shown as done.** A boost or a profile that the unit
+  refused, or never received, stayed on in the Home app until the next successful
+  poll. The failure is now reported to HomeKit, which keeps the previous value.
+- An empty value (`null`) from the unit is no longer shown as 0, in HomeKit or over
+  MQTT.
+
 ## [1.2.1] - 2026-12-30
 
 ### Added
