@@ -2,6 +2,7 @@
   "pluginAlias": "HealthBoxHomebridgePlugin",
   "pluginType": "platform",
   "singular": true,
+  "customUi": true,
   "headerDisplay": "Renson Healthbox 3 — exposes room air-quality sensors, ventilation rates, fan metrics, boost and profile control to HomeKit. Connects to the unit's **local API** (no cloud).",
   "footerDisplay": "For help, see the [README](https://github.com/barichon21/homebridge-renson-healthbox3#readme).",
   "schema": {
@@ -71,7 +72,7 @@
       "roomBoostOverrides": {
         "title": "Per-Room Boost Overrides",
         "type": "array",
-        "description": "Override boost level and/or duration for specific rooms. Use the numeric room ID shown in Homebridge logs (e.g. 1, 2, 3…). Leave a field empty to fall back to the global setting.",
+        "description": "Override boost level and/or duration for specific rooms. Leave a field empty to fall back to the global setting.",
         "condition": {
           "functionBody": "return model.enableBoostControl === true;"
         },
@@ -79,10 +80,9 @@
           "type": "object",
           "properties": {
             "room": {
-              "title": "Room ID",
+              "title": "Room",
               "type": "string",
-              "placeholder": "1",
-              "description": "Numeric room ID from /v2/api/data/current (visible in Homebridge logs at startup)."
+              "description": "The room's name in the Renson app, or its ID."
             },
             "boostLevel": {
               "title": "Boost Fan Speed (%)",
@@ -100,6 +100,28 @@
             }
           },
           "required": ["room"]
+        }
+      },
+      "roomMaxFlowRates": {
+        "title": "Per-Room Maximum Flow",
+        "type": "array",
+        "description": "Flow shown as 100 % on a room's ventilation fan. Rooms not listed here use their nominal flow.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "room": {
+              "title": "Room",
+              "type": "string",
+              "description": "The room's name in the Renson app, or its ID."
+            },
+            "maxFlowRate": {
+              "title": "Maximum Flow (m³/h)",
+              "type": "number",
+              "minimum": 1,
+              "description": "For example the highest flow you have seen for this room."
+            }
+          },
+          "required": ["room", "maxFlowRate"]
         }
       },
       "enableProfileControl": {

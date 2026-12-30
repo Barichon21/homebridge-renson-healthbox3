@@ -22,6 +22,12 @@ const STATIC_REFRESH_MS = 30 * 60 * 1000; // firmware + wifi: ~never change
 const ERROR_POLL_MS = 5 * 60 * 1000;      // device error list: rare
 const BOOST_SWEEP_MS = 60 * 1000;         // sweep all rooms to catch app/manual boosts
 
+// Longest Name value HAP accepts; HAP-NodeJS cuts anything longer.
+const HAP_NAME_MAX_LENGTH = 64;
+
+// How long after the last HomeKit write a room fan goes back to the real flow.
+const ROOM_FAN_RESTORE_MS = 1000;
+
 // Profile speed positions used by the profile fan accessory.
 // eco=33%, health=67%, intense=100% — spans the slider into 3 equal thirds.
 const PROFILE_SPEEDS = { eco: 33, health: 67, intense: 100 };
@@ -42,6 +48,7 @@ class HealthboxPlatform {
     this.accessories = new Map();
     this.boostHandlersAttached = new Set();
     this.profileHandlersAttached = new Set();
+    this.roomFanSpeeds = new WeakMap(); // room fan service → flow it must show (%)
     this.accessoriesToForceUpdate = [];
     this.refreshing = false;
     this.pollTimer = null;
@@ -73,6 +80,7 @@ class HealthboxPlatform {
     this.boostLevel = normalized.boostLevel;
     this.boostDuration = normalized.boostDuration;
     this.roomBoostOverrides = normalized.roomBoostOverrides;
+    this.roomMaxFlowRates = normalized.roomMaxFlowRates;
     this.disableLogging = normalized.disableLogging;
     this.mqttEnabled = normalized.mqttEnabled;
     this.mqttBroker = normalized.mqttBroker;
@@ -159,6 +167,14 @@ class HealthboxPlatform {
         needsCacheFlush = true;
       }
     }
+    // Done here, before the bridge is published: HomeKit only re-reads permissions
+    // when they differ from the previous start.
+    if (accessory.context.kind === "ventilation") {
+      const fan = accessory.getService(this.hap.Service.Fanv2);
+      if (fan) {
+        this.setupRoomFan(fan);
+      }
+    }
     if (needsCacheFlush) {
       this.accessoriesToForceUpdate.push(accessory);
     }
@@ -181,6 +197,7 @@ class HealthboxPlatform {
         boostLevel: DEFAULT_BOOST_LEVEL,
         boostDuration: DEFAULT_BOOST_DURATION,
         roomBoostOverrides: this.parseRoomBoostOverrides(config.roomBoostOverrides),
+        roomMaxFlowRates: this.parseRoomMaxFlowRates(config.roomMaxFlowRates),
         disableLogging: Boolean(config.disableLogging),
         ...this.normalizeMqttConfig(config),
       };
@@ -210,6 +227,7 @@ class HealthboxPlatform {
         boostLevel: DEFAULT_BOOST_LEVEL,
         boostDuration: DEFAULT_BOOST_DURATION,
         roomBoostOverrides: this.parseRoomBoostOverrides(config.roomBoostOverrides),
+        roomMaxFlowRates: this.parseRoomMaxFlowRates(config.roomMaxFlowRates),
         disableLogging: Boolean(config.disableLogging),
         ...this.normalizeMqttConfig(config),
       };
@@ -247,6 +265,7 @@ class HealthboxPlatform {
         DEFAULT_BOOST_DURATION
       ),
       roomBoostOverrides: this.parseRoomBoostOverrides(config.roomBoostOverrides),
+      roomMaxFlowRates: this.parseRoomMaxFlowRates(config.roomMaxFlowRates),
       disableLogging: Boolean(config.disableLogging),
       ...this.normalizeMqttConfig(config),
     };
@@ -313,27 +332,49 @@ class HealthboxPlatform {
     return overrides;
   }
 
-  getRoomBoostConfig(roomId, roomName) {
+  parseRoomMaxFlowRates(rawList) {
+    if (!Array.isArray(rawList)) {
+      return [];
+    }
+
+    const maxFlowRates = [];
+    for (const entry of rawList) {
+      const room = this.truthyString(entry && entry.room);
+      const maxFlowRate = this.numberOrNull(entry && entry.maxFlowRate);
+      if (room && maxFlowRate > 0) {
+        maxFlowRates.push({
+          match: room,
+          matchLower: room.toLowerCase(),
+          maxFlowRate,
+        });
+      }
+    }
+
+    return maxFlowRates;
+  }
+
+  // Per-room settings name a room by its id or by its name (case-insensitive).
+  findRoomSetting(settings, roomId, roomName) {
     const idStr = roomId !== undefined && roomId !== null ? String(roomId) : "";
     const nameLower =
       typeof roomName === "string" ? roomName.toLowerCase() : "";
 
-    let level = this.boostLevel;
-    let duration = this.boostDuration;
+    return settings.find(
+      (setting) => setting.match === idStr || setting.matchLower === nameLower
+    );
+  }
 
-    for (const override of this.roomBoostOverrides || []) {
-      if (override.match === idStr || override.matchLower === nameLower) {
-        if (override.level !== null) {
-          level = override.level;
-        }
-        if (override.duration !== null) {
-          duration = override.duration;
-        }
-        break;
-      }
-    }
+  getRoomBoostConfig(roomId, roomName) {
+    const override = this.findRoomSetting(
+      this.roomBoostOverrides,
+      roomId,
+      roomName
+    );
 
-    return { level, duration };
+    return {
+      level: override?.level ?? this.boostLevel,
+      duration: override?.duration ?? this.boostDuration,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -1765,12 +1806,22 @@ class HealthboxPlatform {
       accessory.getService(this.hap.Service.Fanv2) ||
       accessory.addService(this.hap.Service.Fanv2, name);
 
+    // 100 % = the room's configured maximum flow, or its nominal flow by default.
+    const setting = this.findRoomSetting(
+      this.roomMaxFlowRates,
+      roomMeta.roomId,
+      roomMeta.roomName
+    );
+    const fanRate = setting
+      ? ventilationMetrics.flowRate / setting.maxFlowRate
+      : ventilationMetrics.ventilationRate;
     const rotationSpeed = Math.min(
       100,
-      Math.max(0, Math.round(Number(ventilationMetrics.ventilationRate) * 100))
+      Math.max(0, Math.round(Number(fanRate) * 100))
     );
 
-    this.attachReadOnlyFanHandlers(accessory, service);
+    this.attachRoomFanHandlers(service);
+    this.roomFanSpeeds.set(service, rotationSpeed);
 
     service.updateCharacteristic(
       this.hap.Characteristic.Active,
@@ -1788,7 +1839,6 @@ class HealthboxPlatform {
       this.hap.Characteristic.RotationSpeed,
       rotationSpeed
     );
-    service.updateCharacteristic(this.hap.Characteristic.StatusActive, true);
 
     // Ventilation metrics: flow rates only — no fan electrical characteristics.
     // Fan electrical data (power, pressure, RPM, voltage) belongs exclusively
@@ -1975,8 +2025,7 @@ class HealthboxPlatform {
 
     if (this.accessories.has(uuid)) {
       const accessory = this.accessories.get(uuid);
-      if (accessory.displayName !== name) {
-        accessory.updateDisplayName(name);
+      if (this.renameAccessory(accessory, name)) {
         this.api.updatePlatformAccessories([accessory]);
       }
       accessory.context = {
@@ -1992,6 +2041,56 @@ class HealthboxPlatform {
     };
     this.accessories.set(uuid, accessory);
     return accessory;
+  }
+
+  // HomeKit reads the Name characteristics, while updateDisplayName() only changes
+  // the name Homebridge itself uses. Update both, otherwise a room renamed in the
+  // Renson app keeps its old name in HomeKit. Returns true if anything changed.
+  renameAccessory(accessory, name) {
+    let changed = false;
+    if (accessory.displayName !== name) {
+      if (typeof accessory.updateDisplayName === "function") {
+        accessory.updateDisplayName(name);
+      } else {
+        // Homebridge 1.8 has no updateDisplayName(): set the two fields it would.
+        accessory.displayName = name;
+        accessory._associatedHAPAccessory.displayName = name;
+      }
+      changed = true;
+    }
+
+    for (const service of accessory.services) {
+      const serviceName = (
+        this.isMetricsService(service) ? `${name} Metrics` : name
+      ).slice(0, HAP_NAME_MAX_LENGTH);
+      const nameCharacteristic = service.getCharacteristic(
+        this.hap.Characteristic.Name
+      );
+      if (nameCharacteristic.value === serviceName) {
+        continue;
+      }
+
+      nameCharacteristic.updateValue(serviceName);
+      if (service.displayName) {
+        service.displayName = serviceName;
+      }
+      changed = true;
+    }
+
+    return changed;
+  }
+
+  isMetricsService(service) {
+    const {
+      HealthboxAirMetricsService,
+      HealthboxVentMetricsService,
+      HealthboxFanMetricsService,
+    } = this.customTypes;
+    return [
+      HealthboxAirMetricsService,
+      HealthboxVentMetricsService,
+      HealthboxFanMetricsService,
+    ].some((type) => type.UUID === service.UUID);
   }
 
   applyAccessoryInformation(accessory, info) {
@@ -2029,6 +2128,47 @@ class HealthboxPlatform {
         roomMeta.roomId
       }-${this.slugify(accessory.context.kind || "room")}`,
       firmwareRevision: "dynamic",
+    });
+  }
+
+  // Room fans use the same fan service as the profile fans, so that the Home app
+  // shows the same tile for both. HomeKit defines a fan's RotationSpeed as writable
+  // and the Home app offers no speed control for a read-only one.
+  setupRoomFan(service) {
+    const { Active, RotationSpeed, StatusActive } = this.hap.Characteristic;
+    const { NOTIFY, PAIRED_READ, PAIRED_WRITE } = this.hap.Perms;
+
+    service.getCharacteristic(Active).setProps({
+      perms: [NOTIFY, PAIRED_READ],
+    });
+    service.getCharacteristic(RotationSpeed).setProps({
+      perms: [NOTIFY, PAIRED_READ, PAIRED_WRITE],
+    });
+    // Not part of a HomeKit fan; room fans had it up to v1.1.2.
+    if (service.testCharacteristic(StatusActive)) {
+      service.removeCharacteristic(service.getCharacteristic(StatusActive));
+    }
+  }
+
+  // A room fan displays the room's flow and never drives the unit: a speed set from
+  // HomeKit is dropped, and the real one is shown again once the slider is released.
+  attachRoomFanHandlers(service) {
+    if (this.roomFanSpeeds.has(service)) {
+      return;
+    }
+
+    this.setupRoomFan(service);
+
+    const { RotationSpeed } = this.hap.Characteristic;
+    let restoreTimer = null;
+    service.getCharacteristic(RotationSpeed).onSet(() => {
+      clearTimeout(restoreTimer);
+      restoreTimer = setTimeout(() => {
+        service.updateCharacteristic(
+          RotationSpeed,
+          this.roomFanSpeeds.get(service)
+        );
+      }, ROOM_FAN_RESTORE_MS);
     });
   }
 
