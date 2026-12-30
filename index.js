@@ -22,6 +22,9 @@ const STATIC_REFRESH_MS = 30 * 60 * 1000; // firmware + wifi: ~never change
 const ERROR_POLL_MS = 5 * 60 * 1000;      // device error list: rare
 const BOOST_SWEEP_MS = 60 * 1000;         // sweep all rooms to catch app/manual boosts
 
+// Answers in a row that must lack a room before its accessories are removed.
+const ROOM_GONE_POLLS = 60;
+
 // Longest Name value HAP accepts; HAP-NodeJS cuts anything longer.
 const HAP_NAME_MAX_LENGTH = 64;
 
@@ -548,7 +551,8 @@ class HealthboxPlatform {
   }
 
   numberOrNull(value) {
-    const number = Number(value);
+    // Number(null) is 0, which would pass for a real measurement.
+    const number = value === null ? NaN : Number(value);
     return Number.isFinite(number) ? number : null;
   }
 
@@ -1351,7 +1355,7 @@ class HealthboxPlatform {
     this.syncGlobalFanAccessory(state, metadata, activeUuids);
     this.syncConnectivityAccessory(state, metadata, activeUuids);
     await this.syncRoomAccessories(state, metadata, activeUuids);
-    this.removeStaleAccessories(activeUuids);
+    this.removeStaleAccessories(activeUuids, Object.keys(state.baseData.room || {}));
     this.publishAllToMqtt(state);
   }
 
@@ -2236,11 +2240,39 @@ class HealthboxPlatform {
     accessory.registered = true;
   }
 
-  removeStaleAccessories(activeUuids) {
+  // False for the accessories of a feature turned off in the settings.
+  isExposed(kind) {
+    switch (kind) {
+      case "boost-switch":
+        return this.enableBoostControl;
+      case "boost-sensor":
+        return !this.enableBoostControl;
+      case "profile":
+        return this.enableProfileControl;
+      default:
+        return true;
+    }
+  }
+
+  // HomeKit forgets the room and the automations of an accessory that is removed, even
+  // if it comes back at the next poll. So a missing measurement never removes one: it
+  // takes a feature turned off in the settings, or a room gone from the unit.
+  removeStaleAccessories(activeUuids, roomIds) {
     const staleAccessories = [];
 
     for (const [uuid, accessory] of this.accessories.entries()) {
-      if (activeUuids.has(uuid)) {
+      const { kind, roomId } = accessory.context;
+      // An answer without any room is incomplete: it says nothing about this one.
+      const roomMissing =
+        roomId !== undefined && roomIds.length > 0 && !roomIds.includes(roomId);
+      accessory.roomMissingPolls = roomMissing
+        ? (accessory.roomMissingPolls || 0) + 1
+        : 0;
+
+      if (
+        activeUuids.has(uuid) ||
+        (this.isExposed(kind) && accessory.roomMissingPolls < ROOM_GONE_POLLS)
+      ) {
         continue;
       }
 
@@ -2253,7 +2285,7 @@ class HealthboxPlatform {
     }
 
     this.log.info(
-      `Removing ${staleAccessories.length} stale Healthbox accessory${
+      `Removing ${staleAccessories.length} stale Healthbox accessor${
         staleAccessories.length > 1 ? "ies" : "y"
       }.`
     );

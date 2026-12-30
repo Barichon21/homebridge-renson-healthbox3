@@ -15,7 +15,7 @@ The plugin polls the local Healthbox HTTP API and automatically creates HomeKit 
 - **Boost control** — per-room boost on/off switch (optional, off by default)
 - **Profile control** — switch between *eco / health / intense* ventilation profiles per room (optional)
 - **Advanced API** — automatically activates the Renson local sensor API when an API key is provided, unlocking all electrical fan metrics
-- **Dynamic accessories** — accessories are created and removed automatically as rooms appear or disappear in the API response
+- **Dynamic accessories** — accessories are created automatically as rooms appear in the API response, and removed only when their room is gone or their feature is turned off, so a missing measurement never costs you their HomeKit room and automations
 
 ## Installation
 
@@ -114,7 +114,8 @@ The global fan accessory exposes:
 
 ## Notes
 
-- Accessories are created/removed dynamically — no static room list needed.
+- Accessories are created dynamically — no static room list needed. The ones of a room deleted from the unit are removed once 60 answers in a row lack it (30 minutes by default).
+- An accessory whose measurement is missing keeps its last value. After taking a sensor or a valve out of the unit, remove its accessory in the Homebridge UI settings.
 - Room names, profile, firmware version and serial number are pulled live from the API.
 - After renaming a room in the Renson app, rename its existing tiles in the Home app too: Apple keeps the name each accessory had when it was added.
 - Emoji in room names (as returned by some Healthbox firmware versions) are automatically stripped to comply with HomeKit Name characteristic rules.
