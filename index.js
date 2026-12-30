@@ -2015,7 +2015,7 @@ class HealthboxPlatform {
           this.log.error(
             `Failed to set profile for room ${roomId}: ${error.message || error}`
           );
-          return;
+          throw this.commandFailure();
         }
         await this.sleep(1000);
         void this.refreshData();
@@ -2210,7 +2210,7 @@ class HealthboxPlatform {
           this.log.error(
             `Failed to set boost for room ${roomId}: ${error.message || error}`
           );
-          return;
+          throw this.commandFailure();
         }
         // Watch this room immediately so the countdown is polled every cycle
         // without waiting for the next full sweep.
@@ -2222,6 +2222,15 @@ class HealthboxPlatform {
       });
 
     this.boostHandlersAttached.add(accessory.UUID);
+  }
+
+  // Thrown by a write handler: the Home app then reports the failure and keeps the
+  // previous value, instead of showing a command that the unit never applied. The
+  // tile shows "No Response" until the refresh gets the real state.
+  commandFailure() {
+    void this.refreshData();
+    const { HapStatusError, HAPStatus } = this.hap;
+    return new HapStatusError(HAPStatus.SERVICE_COMMUNICATION_FAILURE);
   }
 
   finalizeAccessory(accessory, activeUuids) {
